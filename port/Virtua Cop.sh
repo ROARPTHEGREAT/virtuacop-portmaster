@@ -35,7 +35,7 @@ FB_SCALE="fit"
 FB_FPS="60"
 STRONGMEM="1"
 FAST_EMU="1"
-WINE_LOG="-all,err+all"
+WINE_LOG="-all"
 [ -f "$GAMEDIR/settings.conf" ] && source "$GAMEDIR/settings.conf"
 
 BOX64="$GAMEDIR/box64/box64"
@@ -46,7 +46,7 @@ weston_dir=/tmp/weston
 
 export WINEPREFIX="$MNT/prefix/pfx"
 export WINEDEBUG="$WINE_LOG"
-export WINEDLLOVERRIDES="ddraw=n,b;winmm=n,b;mscoree,mshtml=;winemenubuilder.exe,winedbg.exe=d"
+export WINEDLLOVERRIDES="ddraw=n,b;winmm=n,b;dsound=n,b;mscoree,mshtml=;winemenubuilder.exe,winedbg.exe=d"
 export BOX64_LOG=0 BOX64_NOBANNER=1 BOX64_AVX=0 BOX64_DYNAREC_STRONGMEM="$STRONGMEM"
 export BOX64_LD_LIBRARY_PATH="$GAMEDIR/box64/x64lib"
 export REAL_XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR"

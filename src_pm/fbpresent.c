@@ -19,15 +19,25 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/ipc.h>
 #include <sys/mman.h>
+#include <sys/shm.h>
 #include <time.h>
 #include <unistd.h>
 
 typedef unsigned long XID;
 typedef XID Window;
 typedef XID Drawable;
+typedef XID ShmSeg;
 typedef struct _XDisplay Display;
 typedef int (*XErrorHandler)(Display *, void *);
+
+typedef struct {
+    ShmSeg shmseg;
+    int shmid;
+    char *shmaddr;
+    int readOnly;
+} XShmSegmentInfo;
 
 typedef struct {
     int x, y;
@@ -86,11 +96,122 @@ typedef int (*fn_XQueryTree)(Display *, Window, Window *, Window *, Window **, u
 typedef int (*fn_XGetWindowAttributes)(Display *, Window, XWindowAttributes *);
 typedef int (*fn_XFree)(void *);
 typedef XImage *(*fn_XGetImage)(Display *, Drawable, int, int, unsigned int, unsigned int, unsigned long, int);
+typedef XImage *(*fn_XGetSubImage)(Display *, Drawable, int, int, unsigned int, unsigned int, unsigned long, int, XImage *, int, int);
+typedef XImage *(*fn_XCreateImage)(Display *, void *, unsigned int, int, int, char *, unsigned int, unsigned int, int, int);
 typedef XErrorHandler (*fn_XSetErrorHandler)(XErrorHandler);
+typedef int (*fn_XSync)(Display *, int);
+
+/* MIT-SHM (libXext.so.6) for zero-copy X11 capture */
+typedef int (*fn_XShmQueryExtension)(Display *);
+typedef XImage *(*fn_XShmCreateImage)(Display *, void *, unsigned int, int, char *, XShmSegmentInfo *, unsigned int, unsigned int);
+typedef int (*fn_XShmAttach)(Display *, XShmSegmentInfo *);
+typedef int (*fn_XShmDetach)(Display *, XShmSegmentInfo *);
+typedef int (*fn_XShmGetImage)(Display *, Drawable, XImage *, int, int, unsigned long);
 
 static volatile sig_atomic_t g_stop = 0;
+static volatile int g_x_err = 0;
 static void on_sig(int sig) { (void)sig; g_stop = 1; }
-static int x_err_handler(Display *d, void *e) { (void)d; (void)e; return 0; }
+static int x_err_handler(Display *d, void *e) { (void)d; (void)e; g_x_err = 1; return 0; }
+
+typedef struct {
+    int avail;
+    int failed_forever;
+    int attached;
+    int w, h, depth;
+    void *visual;
+    XImage *img;
+    XShmSegmentInfo info;
+    fn_XSync pSync;
+    fn_XShmCreateImage pCreateImage;
+    fn_XShmAttach pAttach;
+    fn_XShmDetach pDetach;
+    fn_XShmGetImage pGetImage;
+} ShmCapture;
+
+static void shm_release(Display *dpy, ShmCapture *s) {
+    if (s->attached && dpy && s->pDetach) {
+        g_x_err = 0;
+        s->pDetach(dpy, &s->info);
+        if (s->pSync) s->pSync(dpy, 0);
+        s->attached = 0;
+    }
+    if (s->img) {
+        if (s->img->f.destroy_image) s->img->f.destroy_image(s->img);
+        s->img = NULL;
+    }
+    if (s->info.shmaddr && s->info.shmaddr != (char *)-1) {
+        shmdt(s->info.shmaddr);
+        s->info.shmaddr = NULL;
+    }
+    s->info.shmid = -1;
+    s->w = s->h = s->depth = 0;
+    s->visual = NULL;
+}
+
+static int shm_ensure(Display *dpy, ShmCapture *s, void *visual, int depth, int w, int h) {
+    if (!s->avail || s->failed_forever || !visual || depth <= 0 || w <= 0 || h <= 0) return 0;
+    if (s->attached && s->w == w && s->h == h && s->depth == depth && s->visual == visual) return 1;
+
+    shm_release(dpy, s);
+    memset(&s->info, 0, sizeof(s->info));
+    s->info.shmid = -1;
+    s->info.readOnly = 0;
+
+    s->img = s->pCreateImage(dpy, visual, (unsigned int)depth, ZPixmap, NULL, &s->info, (unsigned int)w, (unsigned int)h);
+    if (!s->img || s->img->bytes_per_line <= 0 || s->img->height <= 0) {
+        shm_release(dpy, s);
+        s->failed_forever = 1;
+        fprintf(stdout, "[fbpresent] MIT-SHM XShmCreateImage failed, using XGetImage\n");
+        fflush(stdout);
+        return 0;
+    }
+
+    size_t sz = (size_t)s->img->bytes_per_line * (size_t)s->img->height;
+    int shmid = shmget(IPC_PRIVATE, sz, IPC_CREAT | 0600);
+    if (shmid < 0) {
+        shm_release(dpy, s);
+        s->failed_forever = 1;
+        fprintf(stdout, "[fbpresent] MIT-SHM shmget(%zu) failed: %s, using XGetImage\n", sz, strerror(errno));
+        fflush(stdout);
+        return 0;
+    }
+    s->info.shmid = shmid;
+    void *addr = shmat(shmid, NULL, 0);
+    if (addr == (void *)-1) {
+        shmctl(shmid, IPC_RMID, NULL);
+        s->info.shmid = -1;
+        shm_release(dpy, s);
+        s->failed_forever = 1;
+        fprintf(stdout, "[fbpresent] MIT-SHM shmat failed: %s, using XGetImage\n", strerror(errno));
+        fflush(stdout);
+        return 0;
+    }
+    s->info.shmaddr = (char *)addr;
+    s->img->data = (char *)addr;
+
+    g_x_err = 0;
+    int ok = s->pAttach(dpy, &s->info);
+    if (s->pSync) s->pSync(dpy, 0);
+    /* Mark for automatic kernel reclamation once both processes detach/exit */
+    shmctl(shmid, IPC_RMID, NULL);
+
+    if (!ok || g_x_err) {
+        shm_release(dpy, s);
+        s->failed_forever = 1;
+        fprintf(stdout, "[fbpresent] MIT-SHM XShmAttach failed, using XGetImage\n");
+        fflush(stdout);
+        return 0;
+    }
+
+    s->attached = 1;
+    s->w = w;
+    s->h = h;
+    s->depth = depth;
+    s->visual = visual;
+    fprintf(stdout, "[fbpresent] MIT-SHM active (%dx%d depth=%d bpl=%d)\n", w, h, depth, s->img->bytes_per_line);
+    fflush(stdout);
+    return 1;
+}
 
 static double now_sec(void) {
     struct timespec ts;
@@ -233,6 +354,24 @@ static int blit_image(
                 }
             }
         }
+    } else if (dw == sw * 2 && dh == sh * 2 && !do_swap_rb) {
+        /* Fast exact 2x integer upscale path (e.g., 320x240 -> 640x480) */
+        for (int y = 0; y < sh; y++) {
+            const uint32_t *srow = (const uint32_t *)(src + (size_t)y * (size_t)src_stride);
+            uint64_t *drow0 = (uint64_t *)(fb + (size_t)(yoff + (uint32_t)(dy + y * 2)) * line + (size_t)(xoff + (uint32_t)dx) * 4);
+            uint64_t *drow1 = (uint64_t *)(fb + (size_t)(yoff + (uint32_t)(dy + y * 2 + 1)) * line + (size_t)(xoff + (uint32_t)dx) * 4);
+            for (int x = 0; x < sw; x++) {
+                uint64_t p = (uint64_t)(srow[x] | 0xFF000000u);
+                uint64_t pp = p | (p << 32);
+                drow0[x] = pp;
+                drow1[x] = pp;
+            }
+            if ((y & 7) == 0) {
+                for (int x = 0; x < sw; x += 16) {
+                    if ((srow[x] & 0x00FFFFFFu) != 0) lit_samples++;
+                }
+            }
+        }
     } else {
         uint32_t xmap[2048];
         if (dw > 2048) dw = 2048;
@@ -364,13 +503,31 @@ int main(int argc, char **argv) {
     fn_XGetWindowAttributes pGetAttr = (fn_XGetWindowAttributes)dlsym(libx11, "XGetWindowAttributes");
     fn_XFree pFree = (fn_XFree)dlsym(libx11, "XFree");
     fn_XGetImage pGetImage = (fn_XGetImage)dlsym(libx11, "XGetImage");
+    fn_XGetSubImage pGetSubImage = (fn_XGetSubImage)dlsym(libx11, "XGetSubImage");
+    fn_XCreateImage pCreateImage = (fn_XCreateImage)dlsym(libx11, "XCreateImage");
     fn_XSetErrorHandler pSetErr = (fn_XSetErrorHandler)dlsym(libx11, "XSetErrorHandler");
+    fn_XSync pSync = (fn_XSync)dlsym(libx11, "XSync");
 
     if (!pOpenDisplay || !pDefaultRoot || !pQueryTree || !pGetAttr || !pFree || !pGetImage || !pSetErr) {
         fprintf(stderr, "[fbpresent] missing X11 symbols\n");
         munmap(fb, finfo.smem_len);
         close(fbfd);
         return 1;
+    }
+
+    ShmCapture shm;
+    memset(&shm, 0, sizeof(shm));
+    shm.info.shmid = -1;
+    shm.pSync = pSync;
+    void *libxext = dlopen("/tmp/weston/lib_aarch64/libXext.so.6", RTLD_LAZY);
+    if (!libxext) libxext = dlopen("libXext.so.6", RTLD_LAZY);
+    fn_XShmQueryExtension pShmQuery = NULL;
+    if (libxext && pSync) {
+        pShmQuery        = (fn_XShmQueryExtension)dlsym(libxext, "XShmQueryExtension");
+        shm.pCreateImage = (fn_XShmCreateImage)dlsym(libxext, "XShmCreateImage");
+        shm.pAttach      = (fn_XShmAttach)dlsym(libxext, "XShmAttach");
+        shm.pDetach      = (fn_XShmDetach)dlsym(libxext, "XShmDetach");
+        shm.pGetImage    = (fn_XShmGetImage)dlsym(libxext, "XShmGetImage");
     }
 
     pSetErr(x_err_handler);
@@ -392,7 +549,10 @@ int main(int argc, char **argv) {
     XWindowAttributes ra;
     memset(&ra, 0, sizeof(ra));
     pGetAttr(dpy, root, &ra);
-    fprintf(stdout, "[fbpresent] X11 root %dx%d\n", ra.width, ra.height);
+    if (pShmQuery && shm.pCreateImage && shm.pAttach && shm.pDetach && shm.pGetImage && pShmQuery(dpy)) {
+        shm.avail = 1;
+    }
+    fprintf(stdout, "[fbpresent] X11 root %dx%d (MIT-SHM=%s)\n", ra.width, ra.height, shm.avail ? "yes" : "no");
     fflush(stdout);
 
     Window win = 0, last_win = 0;
@@ -402,8 +562,13 @@ int main(int argc, char **argv) {
     int prev_dw = -1, prev_dh = -1;
     int first_shown = 0;
     int masks_logged = 0;
+    int shm_fail_streak = 0;
     int cur_page = 0;
     int frames = 0, lit = 0;
+    XImage *sub_img = NULL;
+    int sub_w = 0, sub_h = 0, sub_depth = 0;
+    void *sub_visual = NULL;
+    int sub_logged = 0;
     double recheck_at = 0.0;
     double report_at = now_sec() + 15.0;
     double shot_at = now_sec() + 20.0;
@@ -432,7 +597,55 @@ int main(int argc, char **argv) {
             int w = max_w - x0;
             int h = max_h - y0;
             if (w > 0 && h > 0) {
-                XImage *img = pGetImage(dpy, win, x0, y0, (unsigned int)w, (unsigned int)h, 0xFFFFFFFFUL, ZPixmap);
+                XImage *img = NULL;
+                int owns_img = 0;
+                if (shm_ensure(dpy, &shm, wa.visual, wa.depth, w, h)) {
+                    g_x_err = 0;
+                    if (shm.pGetImage(dpy, win, shm.img, x0, y0, 0xFFFFFFFFUL) && !g_x_err) {
+                        img = shm.img;
+                        shm_fail_streak = 0;
+                    } else if (++shm_fail_streak >= 5) {
+                        fprintf(stdout, "[fbpresent] MIT-SHM XShmGetImage failed repeatedly, falling back to XGetImage\n");
+                        fflush(stdout);
+                        if (sub_img && sub_img->f.destroy_image) sub_img->f.destroy_image(sub_img);
+    shm_release(dpy, &shm);
+                        shm.failed_forever = 1;
+                    }
+                }
+                if (!img && (!shm.avail || shm.failed_forever)) {
+                    /* Prefer persistent zero-alloc XGetSubImage over XGetImage to avoid 60/sec mmap+page-fault storms */
+                    if (pGetSubImage && pCreateImage && wa.visual && wa.depth > 0) {
+                        if (!sub_img || sub_w != w || sub_h != h || sub_depth != wa.depth || sub_visual != wa.visual) {
+                            if (sub_img && sub_img->f.destroy_image) sub_img->f.destroy_image(sub_img);
+                            sub_img = NULL;
+                            char *buf = (char *)malloc((size_t)w * (size_t)h * 4);
+                            if (buf) {
+                                sub_img = pCreateImage(dpy, wa.visual, (unsigned int)wa.depth, ZPixmap, 0, buf, (unsigned int)w, (unsigned int)h, 32, w * 4);
+                                if (!sub_img) {
+                                    free(buf);
+                                } else {
+                                    sub_w = w; sub_h = h; sub_depth = wa.depth; sub_visual = wa.visual;
+                                    if (!sub_logged) {
+                                        sub_logged = 1;
+                                        fprintf(stdout, "[fbpresent] persistent XGetSubImage buffer active (%dx%d depth=%d)\n", w, h, wa.depth);
+                                        fflush(stdout);
+                                    }
+                                }
+                            }
+                        }
+                        if (sub_img) {
+                            g_x_err = 0;
+                            if (pGetSubImage(dpy, win, x0, y0, (unsigned int)w, (unsigned int)h, 0xFFFFFFFFUL, ZPixmap, sub_img, 0, 0) && !g_x_err) {
+                                img = sub_img;
+                            }
+                        }
+                    }
+                    if (!img) {
+                        g_x_err = 0;
+                        img = pGetImage(dpy, win, x0, y0, (unsigned int)w, (unsigned int)h, 0xFFFFFFFFUL, ZPixmap);
+                        if (img) owns_img = 1;
+                    }
+                }
                 if (img) {
                     if (img->bits_per_pixel == 32 && img->data) {
                         int do_swap_rb = 0;
@@ -488,7 +701,7 @@ int main(int argc, char **argv) {
                             }
                         }
                     }
-                    if (img->f.destroy_image) img->f.destroy_image(img);
+                    if (owns_img && img->f.destroy_image) img->f.destroy_image(img);
                 } else {
                     recheck_at = 0.0;
                 }
@@ -505,7 +718,7 @@ int main(int argc, char **argv) {
             report_at = t1 + 15.0;
         }
 
-        if (ok == 1) {
+        if (ok == 1 || (ok == 2 && target_fps < 55.0)) {
             double rem = frame_period - (t1 - t0);
             if (rem > 0.001) sleep_sec(rem);
         } else if (ok == 0) {
@@ -513,6 +726,8 @@ int main(int argc, char **argv) {
         }
     }
 
+    if (sub_img && sub_img->f.destroy_image) sub_img->f.destroy_image(sub_img);
+    shm_release(dpy, &shm);
     vinfo.xoffset = 0;
     vinfo.yoffset = 0;
     ioctl(fbfd, FBIOPAN_DISPLAY, &vinfo);

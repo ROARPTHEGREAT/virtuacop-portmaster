@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.1.0
+
+- Added custom lock-free, pure-integer 32-bit `dsound.dll` (`src_dsound/dsound.c`) enabled via `WINEDLLOVERRIDES` (`dsound=n,b`), eliminating ALSA underrun stalls and main-thread lock contention during rapid-fire shooting.
+- Upgraded `fbpresent.aarch64` (`src_pm/fbpresent.c`) with `MIT-SHM` support and a zero-allocation persistent `XGetSubImage` fallback (eliminating 60/sec 1.23 MB `mmap`/`munmap` page-fault storms on kernel 4.9 devices).
+- Disabled redundant `cnc-ddraw` frame limiting (`maxfps=0`) and unused DirectInput hooking (`no_dinput_hook=true`), and silenced default Wine error log spam (`WINE_LOG="-all"`).
+
 ## v1.0.0
 
 - Initial PortMaster release of **Virtua Cop (1996 Windows PC)** for Anbernic RG34XXSP (Modified Stock OS) and other 64-bit ARM (`aarch64`) handhelds.

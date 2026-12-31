@@ -18,7 +18,8 @@
 ## Features
 
 - **Authentic 1996 PC Engine (`PPJDD.EXE`)** running at ~60 FPS in **`HIGH-16` (`640×480` 16-bit color)** via **Box64 + Wine 10 WoW64 + Westonpack + `cnc-ddraw` v7.1.0.0** (pure GDI borderless fullscreen — zero experimental GPU/Vulkan hacks needed).
-- **Double-Buffered Native ARM64 Framebuffer Presenter (`fbpresent.aarch64`)** for fbdev-only devices (such as Anbernic RG34XXSP Modified Stock OS without `/dev/dri/card0`), with hardware `FBIOPAN_DISPLAY` page flipping and 4:3 centering (`640×480` on `720×480`) or optional full-screen stretch. Automatically uses native Weston DRM on muOS, Knulli, ROCKNIX, ArkOS, and AmberELEC.
+- **Double-Buffered Native ARM64 Framebuffer Presenter (`fbpresent.aarch64`)** for fbdev-only devices (such as Anbernic RG34XXSP Modified Stock OS without `/dev/dri/card0`), with `MIT-SHM` + zero-allocation persistent `XGetSubImage` capture, hardware `FBIOPAN_DISPLAY` page flipping, and 4:3 centering (`640×480` on `720×480`) or optional full-screen stretch. Automatically uses native Weston DRM on muOS, Knulli, ROCKNIX, ArkOS, and AmberELEC.
+- **Zero-Stutter Custom DirectSound Mixer (`dsound.dll`):** Custom lock-free 32-bit integer DirectSound mixer (`src_dsound/dsound.c`) replacing Wine's default `dsound.dll` to eliminate ALSA underrun stalls during rapid shooting.
 - **Instant Single-Tap Reload:** Custom 32-bit `winmm.dll` applies a clean in-memory patch to bypass Sega's original 10-frame double-tap reload requirement while keeping `PPJDD.EXE` untouched on disk.
 - **Full Redbook CD-DA Soundtrack + Intro Video:** Custom thread-safe `winmm.dll` streams all 18 ripped OGG music tracks (`Music/Track02.ogg`–`Track19.ogg`) through a 1.2-second ring buffer while forwarding non-CD MCI commands (`mciGetDriverData`/`mciSetDriverData`/`mciDriverYield`/`mciDriverNotify`) so `OPEN320.AVI` plays cleanly too.
 - **Automatic Virtual CD-ROM Drive (`D:`)** inside Wine so the game's CD check succeeds with zero duplicated files, plus persistent `VCop.dat` high-score backups in `virtuacop/saves/`.
@@ -45,7 +46,7 @@
 
 ## Installation
 
-1. **Download `virtuacop.zip`** from the [latest release](https://github.com/ROARPTHEGREAT/virtuacop-portmaster/releases/latest) (includes Box64, Wine 10 WoW64, Westonpack `weston_pkg_0.2.squashfs`, `cnc-ddraw`, `fbpresent.aarch64`, and our custom `winmm.dll`).
+1. **Download `virtuacop.zip`** from the [latest release](https://github.com/ROARPTHEGREAT/virtuacop-portmaster/releases/latest) (includes Box64, Wine 10 WoW64, Westonpack `weston_pkg_0.2.squashfs`, `cnc-ddraw`, `fbpresent.aarch64`, and our custom `winmm.dll` + `dsound.dll`).
 2. **Extract `virtuacop.zip`** into your handheld's ports folder:
    - **Anbernic Modified Stock OS:** `/mnt/mmc/Roms/PORTS/` (or `/mnt/sdcard/Roms/PORTS/` — copy `Imgs/Virtua Cop.png` into `Roms/PORTS/Imgs/` for box art)
    - **muOS / Knulli / ROCKNIX / ArkOS / AmberELEC:** `/roms/ports/` (or `/mnt/mmc/ports/` depending on CFW)
@@ -83,4 +84,4 @@ python tools/build_all.py --zig /path/to/zig
 - **[cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw)** by FunkyFr3sh (MIT License)
 - **ogg-winmm** (ISC License — extended in `src_winmm/` with non-CD MCI forwarding, 1.2s buffering, and instant single-tap reload)
 - **[PortMaster](https://portmaster.games) & Westonpack** by the PortMaster team
-- **Port & native helpers (`fbpresent.c`, `winmm.c`)** by [ROARPTHEGREAT](https://github.com/ROARPTHEGREAT) (MIT License)
+- **Port & native helpers (`fbpresent.c`, `winmm.c`, `dsound.c`)** by [ROARPTHEGREAT](https://github.com/ROARPTHEGREAT) (MIT License)
