@@ -1,0 +1,24 @@
+# Virtua Cop 1 - D-pad only handheld controls (devices without analog sticks)
+#   D-Pad              : Aim Crosshair & Navigate Menus
+#   A / R1             : Shoot / Confirm
+#   B / X / L1         : Reload (Instant!) / Back
+#   Y / R2 / L2 (hold) : Fast Aim (Speed Up)
+#   Start              : Start / Continue / Skip Intro
+#   Select             : Pause / Resume
+#   Select + Start     : Quit Game Cleanly
+
+back = f3
+start = enter
+a = v
+b = h
+x = h
+y = g
+l1 = h
+r1 = v
+l2 = g
+r2 = g
+
+up = w
+down = s
+left = a
+right = d

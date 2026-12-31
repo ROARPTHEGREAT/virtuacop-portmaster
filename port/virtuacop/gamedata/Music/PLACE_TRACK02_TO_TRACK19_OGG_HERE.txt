@@ -1,0 +1,8 @@
+Place your 18 ripped Virtua Cop CD-DA music tracks here, named:
+  Track02.ogg
+  Track03.ogg
+  ...
+  Track19.ogg
+
+Run tools/prepare_gamedata.py --nrg "Virtua Cop 1.nrg" --out path/to/virtuacop/gamedata
+to automatically extract and encode all 18 tracks from a Nero .nrg disc image.

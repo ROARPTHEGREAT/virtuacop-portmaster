@@ -1,0 +1,38 @@
+{
+  "version": 4,
+  "name": "virtuacop.zip",
+  "items": [
+    "Virtua Cop.sh",
+    "virtuacop"
+  ],
+  "items_opt": [],
+  "attr": {
+    "title": "Virtua Cop",
+    "porter": [
+      "ROARPTHEGREAT"
+    ],
+    "desc": "Sega AM2's iconic 1994/1996 arcade light-gun rail shooter (PC edition) running on ARM64 PortMaster handhelds via Box64, Wine 10 WoW64, cnc-ddraw, full OGG CD-DA soundtrack, and native 60 FPS framebuffer presentation.",
+    "desc_md": null,
+    "inst": "Copy your Virtua Cop PC (1996) game files (NATIVE/VCOP/*, COMMON/*, and NATIVE/DOC/MENUS_E.TXT renamed to MENUS.TXT) plus ripped CD audio tracks (Music/Track02.ogg through Track19.ogg) into virtuacop/gamedata/.",
+    "inst_md": null,
+    "genres": [
+      "arcade",
+      "action",
+      "fps"
+    ],
+    "image": null,
+    "rtr": false,
+    "exp": false,
+    "runtime": [
+      "weston_pkg_0.2.squashfs"
+    ],
+    "store": [],
+    "reqs": [
+      "64bit"
+    ],
+    "arch": [
+      "aarch64"
+    ],
+    "min_glibc": "2.17"
+  }
+}

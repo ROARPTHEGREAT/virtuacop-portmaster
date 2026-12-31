@@ -1,0 +1,44 @@
+# Virtua Cop 1 - Final RG34XXSP & PortMaster Handheld Controls
+# Matches pre-configured VCop.dat (1P Keyboard):
+#   W/S/A/D = Aim, V = Shoot, H = Reload (instant single-tap!), G = Fast Aim, Enter = Start
+# No F5/F6 config hotkeys mapped to gameplay buttons so dialogs can never trap input.
+#
+#   Left Stick / D-Pad / Right Stick : Aim Crosshair & Navigate Menus
+#   A / R1                           : Shoot / Confirm
+#   B / X / L1                       : Reload (Instant!) / Back
+#   Y / R2 / L2 (hold)               : Fast Aim (Speed Up)
+#   Start                            : Start / Continue / Skip Intro
+#   Select                           : Pause / Resume
+#   Select + Start                   : Quit Game Cleanly
+
+back = f3
+start = enter
+a = v
+b = h
+x = h
+y = g
+l1 = h
+r1 = v
+l2 = g
+r2 = g
+l3 = g
+r3 = v
+
+up = w
+down = s
+left = a
+right = d
+
+left_analog_up = w
+left_analog_down = s
+left_analog_left = a
+left_analog_right = d
+
+right_analog_up = w
+right_analog_down = s
+right_analog_left = a
+right_analog_right = d
+
+deadzone_triggers = 6500
+deadzone_x = 6000
+deadzone_y = 6000

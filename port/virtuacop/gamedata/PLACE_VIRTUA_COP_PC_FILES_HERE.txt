@@ -1,0 +1,14 @@
+Place your own Virtua Cop (1996 Windows PC) game files in this folder:
+
+Required files from your Virtua Cop PC CD:
+  - All files from NATIVE/VCOP/ (PPJDD.EXE, DDSE.DLL, DPCTRL.DLL, *.BIN, *.TEX, *.BMP)
+  - All *.WAV sound effects from COMMON/
+  - NATIVE/DOC/MENUS_E.TXT copied and renamed to MENUS.TXT
+  - COMMON/OPEN320.AVI transcoded to Wine-native MS Video 1:
+      ffmpeg -i OPEN320.AVI -c:v msvideo1 -pix_fmt rgb555le -c:a copy OPEN320.AVI
+  - Ripped Redbook CD-DA audio tracks in Music/Track02.ogg through Music/Track19.ogg
+
+Do NOT overwrite ddraw.dll, ddraw.ini, winmm.dll, libogg-0.dll, libvorbis-0.dll,
+or libvorbisfile-3.dll in this folder.
+
+Or run tools/prepare_gamedata.py on your PC to do all of the above automatically!

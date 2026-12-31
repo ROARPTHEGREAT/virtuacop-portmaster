@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<gameList>
+  <game>
+    <path>./Virtua Cop.sh</path>
+    <name>Virtua Cop</name>
+    <desc>Sega AM2's classic arcade light-gun shooter (1996 PC edition). Take down the EVL Syndicate across three action-packed stages with full CD soundtrack and handheld thumbstick/D-pad aiming.</desc>
+    <image>./virtuacop/cover.png</image>
+    <releasedate>19960928T000000</releasedate>
+    <developer>SEGA AM2</developer>
+    <publisher>SEGA Entertainment</publisher>
+    <genre>Light Gun Shooter</genre>
+    <players>1</players>
+  </game>
+</gameList>
